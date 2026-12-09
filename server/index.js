@@ -90,7 +90,14 @@ if (isProduction) {
   app.use(express.static(path.join(root, 'dist')));
   app.get('*', (_request, response) => response.sendFile(path.join(root, 'dist', 'index.html')));
 } else {
-  const vite = await createViteServer({ root, server: { middlewareMode: true, hmr: { server: httpServer } }, appType: 'spa' });
+  const vite = await createViteServer({
+    root,
+    server: {
+      middlewareMode: true,
+      hmr: { server: httpServer, protocol: 'wss', clientPort: 443 },
+    },
+    appType: 'spa',
+  });
   app.use(vite.middlewares);
 }
 

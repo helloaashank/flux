@@ -6,6 +6,11 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 3000,
+    // Preview exposes HTTPS/WSS publicly while the app listens on port 3000.
+    hmr: {
+      protocol: 'wss',
+      clientPort: 443,
+    },
   },
   build: {
     target: 'es2022',
