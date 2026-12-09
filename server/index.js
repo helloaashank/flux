@@ -102,5 +102,5 @@ if (isProduction) {
 }
 
 httpServer.listen(port, '0.0.0.0', () => {
-  console.log(`P2P Share listening on http://0.0.0.0:${port}`);
+  console.log(`Flux listening on http://0.0.0.0:${port}`);
 });

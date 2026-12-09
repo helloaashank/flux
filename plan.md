@@ -1,8 +1,8 @@
-# P2P Share implementation plan
+# Flux implementation plan
 
 ## Product scope
 
-P2P Share is a privacy-focused file transfer web app inspired by ToffeeShare. The web version creates a short-lived in-memory signaling room, shares a link or short code, optionally renders a QR code, and transfers selected files directly between two browsers through a WebRTC data channel. The signaling service handles room coordination only; it never stores file contents.
+Flux is a privacy-focused file transfer web app inspired by ToffeeShare. The web version creates a short-lived in-memory signaling room, shares a link or short code, optionally renders a QR code, and transfers selected files directly between two browsers through a WebRTC data channel. The signaling service handles room coordination only; it never stores file contents.
 
 The same repository contains an Android starter under `android/`. It is intentionally small and native, with a clean Kotlin structure, a storage-access entry point, and no broad storage permission until native file-management features are implemented. `.github/workflows/android.yml` builds a debug APK on pushes and uploads it as an Actions artifact.
 

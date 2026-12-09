@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.relay.p2pshare"
+    namespace = "com.flux.p2pshare"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.relay.p2pshare"
+        applicationId = "com.flux.p2pshare"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

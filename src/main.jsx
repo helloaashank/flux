@@ -134,7 +134,7 @@ function App() {
         <div className="hero-copy">
           <div className="eyebrow"><span className="relay-dot" /> direct browser-to-browser transfer</div>
           <h1>Move a file.<br /><em>Keep the handoff.</em></h1>
-          <p className="hero-lede">Relay sends files straight from one browser to another. No uploads, no accounts, no storage shelf in the middle.</p>
+          <p className="hero-lede">Flux sends files straight from one browser to another. No uploads, no accounts, no storage shelf in the middle.</p>
           <div className="trust-line"><span className="lock-mark">↗</span><span>File contents never touch our server.</span></div>
         </div>
         <div className="hero-note">
@@ -170,8 +170,8 @@ function App() {
             {error && view === 'home' && <p className="form-error">{error}</p>}
           </div>
           <div className="side-note">
-            <span className="section-label">Why relay?</span>
-            <p>Direct means your files travel between browsers over an encrypted WebRTC channel. Relay only helps the browsers find each other.</p>
+            <span className="section-label">Why Flux?</span>
+            <p>Direct means your files travel between browsers over an encrypted WebRTC channel. Flux only helps the browsers find each other.</p>
             <div className="side-note-bottom"><span className="mono tiny">NO ACCOUNT REQUIRED</span><span className="arrow-stamp">↗</span></div>
           </div>
         </div>
@@ -182,11 +182,11 @@ function App() {
 }
 
 function Header() {
-  return <header className="site-header"><a className="wordmark" href="/" aria-label="Relay home"><span className="wordmark-loop">R</span>elay<span className="wordmark-dot" /></a><div className="header-meta"><span className="status-pip" /> <span className="mono tiny">PRIVATE BY DEFAULT</span></div></header>;
+  return <header className="site-header"><a className="wordmark" href="/" aria-label="Flux home"><span className="wordmark-loop">F</span>lux<span className="wordmark-dot" /></a><div className="header-meta"><span className="status-pip" /> <span className="mono tiny">PRIVATE BY DEFAULT</span></div></header>;
 }
 
 function Footer() {
-  return <footer className="site-footer"><span>Relay / 2026</span><span className="mono tiny">THE SHORTEST PATH BETWEEN TWO DEVICES</span></footer>;
+  return <footer className="site-footer"><span>Flux / 2026</span><span className="mono tiny">THE SHORTEST PATH BETWEEN TWO DEVICES</span></footer>;
 }
 
 function FileList({ files }) {

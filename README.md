@@ -1,6 +1,6 @@
-# Relay / P2P Share
+# Flux
 
-Relay is a privacy-focused file handoff tool. The web app connects two browsers with a short-lived in-memory signaling room and sends file bytes over an encrypted WebRTC data channel. The signaling server only introduces the peers; it does not receive or store file contents.
+Flux is a privacy-focused file handoff tool. The web app connects two browsers with a short-lived in-memory signaling room and sends file bytes over an encrypted WebRTC data channel. The signaling server only introduces the peers; it does not receive or store file contents.
 
 ## Run the web app
 
@@ -18,7 +18,7 @@ The `android/` folder is a native Kotlin Android project. The first screen demon
 
 ## APK automation
 
-`.github/workflows/android.yml` runs on pushes, pull requests, and manual dispatch. It installs Java 17 and Gradle 8.9, builds `android/app:assembleDebug`, and uploads `app-debug.apk` as the `relay-debug-apk` artifact. Push this repository to GitHub and the workflow will appear under the Actions tab.
+`.github/workflows/android.yml` runs on pushes, pull requests, and manual dispatch. It installs Java 17 and Gradle 8.9, builds `android/app:assembleDebug`, and uploads `app-debug.apk` as the `flux-debug-apk` artifact. Push this repository to GitHub and the workflow will appear under the Actions tab.
 
 ## Important product boundary
 

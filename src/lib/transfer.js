@@ -127,7 +127,7 @@ export class TransferClient {
       if (state === 'failed') this.emit('error', { message: 'The browsers could not establish a direct connection. Try both devices on a different network.' });
     };
     if (isSender) {
-      this.channel = this.peer.createDataChannel('relay-files', { ordered: true });
+      this.channel = this.peer.createDataChannel('flux-files', { ordered: true });
       this.configureChannel();
       this.peer.createOffer().then((offer) => this.peer.setLocalDescription(offer)).then(() => {
         this.send({ type: 'signal', room: this.room, payload: { type: 'offer', description: this.peer.localDescription } });

@@ -1,4 +1,4 @@
-package com.relay.p2pshare
+package com.flux.p2pshare
 
 import android.app.Activity
 import android.content.Intent
@@ -27,7 +27,7 @@ class MainActivity : Activity() {
         }
 
         val brand = TextView(this).apply {
-            text = "R  relay"
+            text = "F  flux"
             textSize = 25f
             setTextColor(Color.rgb(23, 23, 22))
             setPadding(0, 0, 0, 36)
