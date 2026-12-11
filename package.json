@@ -8,7 +8,8 @@
     "dev": "node server/index.js",
     "build": "vite build",
     "start": "NODE_ENV=production node server/index.js",
-    "check": "node --check server/index.js"
+    "check": "node --check server/index.js",
+    "benchmark:chunks": "node scripts/benchmark-chunks.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",

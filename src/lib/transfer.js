@@ -3,7 +3,8 @@ import { Peer } from 'peerjs';
 const CHUNK_SIZE = 64 * 1024;
 const PREFETCH_DEPTH = 4;
 const WRITE_BATCH_SIZE = 1024 * 1024;
-const HIGH_WATER_MARK = 4 * 1024 * 1024;
+const MIN_HIGH_WATER_MARK = 2 * 1024 * 1024;
+const MAX_HIGH_WATER_MARK = 8 * 1024 * 1024;
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PEER_TIMEOUT = 12_000;
 
@@ -26,16 +27,18 @@ export class TransferClient {
     this.peer = null;
     this.channel = null;
     this.room = null;
-        this.files = [];
-        this.cancelled = false;
-        this.paused = false;
-        this.resumeWaiters = [];
-        this.currentFile = null;
-        this.fileSink = null;
-        this.receiveQueue = Promise.resolve();
-        this.startedAt = 0;
+    this.files = [];
+    this.cancelled = false;
+    this.paused = false;
+    this.resumeWaiters = [];
+    this.currentFile = null;
+    this.fileSink = null;
+    this.receiveQueue = Promise.resolve();
+    this.startedAt = 0;
     this.totalBytes = 0;
     this.receivedBytes = 0;
+    this.highWaterMark = 4 * 1024 * 1024;
+    this.lowWaterMark = 2 * 1024 * 1024;
     this.statsTimer = null;
     this.previousStats = null;
   }
@@ -125,13 +128,13 @@ export class TransferClient {
       this.startStatsMonitoring(connection);
       if (this.role === 'sender') this.sendFiles();
     });
-        connection.on('data', (data) => {
-            this.receiveQueue = this.receiveQueue
-                .then(() => this.receiveMessage(data))
-                .catch((error) => {
-                    if (!this.cancelled) this.emit('error', { message: error.message || 'The file could not be received.' });
-                });
+    connection.on('data', (data) => {
+      this.receiveQueue = this.receiveQueue
+        .then(() => this.receiveMessage(data))
+        .catch((error) => {
+          if (!this.cancelled) this.emit('error', { message: error.message || 'The file could not be received.' });
         });
+    });
     connection.on('close', () => {
       this.stopStatsMonitoring();
       if (!this.cancelled) this.emit('status', { status: 'disconnected' });
@@ -179,12 +182,20 @@ export class TransferClient {
       const bytes = Number(this.role === 'receiver' ? pair.bytesReceived || 0 : pair.bytesSent || 0);
       const bitrate = previous && bytes >= previous.bytes ? (bytes - previous.bytes) / elapsed : 0;
       this.previousStats = { time: now, bytes };
+      if (this.role === 'sender' && bitrate > 0 && pair.currentRoundTripTime > 0) {
+        const bandwidthDelayProduct = bitrate * pair.currentRoundTripTime;
+        const target = Math.min(MAX_HIGH_WATER_MARK, Math.max(MIN_HIGH_WATER_MARK, bandwidthDelayProduct * 8));
+        this.highWaterMark = Math.round(target / CHUNK_SIZE) * CHUNK_SIZE;
+        this.lowWaterMark = Math.max(CHUNK_SIZE, Math.floor(this.highWaterMark / 2));
+      }
       this.emit('diagnostics', {
         path,
         candidateType,
         protocol: pair.protocol || localCandidate?.protocol || '',
         rtt: Number(pair.currentRoundTripTime || 0),
         bitrate,
+        direction: this.role === 'sender' ? 'outbound' : 'inbound',
+        waterMark: this.role === 'sender' ? this.highWaterMark : 0,
       });
     } catch {
       // Stats are diagnostic only; a browser may reject a poll while reconnecting.
@@ -245,11 +256,20 @@ export class TransferClient {
     this.emit('progress', { bytes, total, fileName, speed, remaining });
   }
 
-  waitForBuffer() {
+  async waitForBuffer() {
     const dataChannel = this.channel?.dataChannel;
-    if (!dataChannel || dataChannel.bufferedAmount <= HIGH_WATER_MARK) return Promise.resolve();
-    dataChannel.bufferedAmountLowThreshold = HIGH_WATER_MARK / 2;
-    return new Promise((resolve) => dataChannel.addEventListener('bufferedamountlow', resolve, { once: true }));
+    if (!dataChannel) return;
+    while (dataChannel.bufferedAmount > this.highWaterMark) {
+      dataChannel.bufferedAmountLowThreshold = this.lowWaterMark;
+      await new Promise((resolve) => {
+        const onLow = () => {
+          dataChannel.removeEventListener('bufferedamountlow', onLow);
+          resolve();
+        };
+        dataChannel.addEventListener('bufferedamountlow', onLow);
+        if (dataChannel.bufferedAmount <= this.lowWaterMark) onLow();
+      });
+    }
   }
 
   waitIfPaused() {

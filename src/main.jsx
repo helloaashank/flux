@@ -28,7 +28,7 @@ function App() {
   const [error, setError] = useState('');
   const [paused, setPaused] = useState(false);
   const [progress, setProgress] = useState({ bytes: 0, total: 0, speed: 0, remaining: 0, fileName: '' });
-  const [diagnostics, setDiagnostics] = useState({ path: 'checking', candidateType: '', protocol: '', rtt: 0, bitrate: 0 });
+  const [diagnostics, setDiagnostics] = useState({ path: 'checking', candidateType: '', protocol: '', rtt: 0, bitrate: 0, direction: '', waterMark: 0 });
   const [receivedFiles, setReceivedFiles] = useState([]);
   const clientRef = useRef(null);
   const inputRef = useRef(null);
@@ -117,7 +117,7 @@ function App() {
     setStatus('idle');
     setError('');
     setProgress({ bytes: 0, total: 0, speed: 0, remaining: 0, fileName: '' });
-    setDiagnostics({ path: 'checking', candidateType: '', protocol: '', rtt: 0, bitrate: 0 });
+    setDiagnostics({ path: 'checking', candidateType: '', protocol: '', rtt: 0, bitrate: 0, direction: '', waterMark: 0 });
     setReceivedFiles([]);
     setSelectedFiles([]);
     setJoinCode('');
@@ -234,7 +234,7 @@ function TransferView({ role, room, status, error, paused, progress, diagnostics
         <div className="progress-panel">
           <div className="progress-meta"><span>{progress.fileName || (role === 'sender' ? 'Files are ready' : 'Waiting for files')}</span><span className="mono tiny">{total ? `${Math.round(percent)}%` : '—'}</span></div>
           <div className="progress-track"><div className="progress-fill" style={{ width: `${percent}%` }} /></div>
-          <div className="progress-stats"><span>{formatBytes(progress.bytes)} of {formatBytes(total)}</span><span className="mono tiny">{progress.speed ? `${formatBytes(progress.speed)}/s` : 'DIRECT CHANNEL'}</span><span>{progress.remaining ? `${formatDuration(progress.remaining)} left` : ''}</span></div>
+          <div className="progress-stats"><span>{formatBytes(progress.bytes)} of {formatBytes(total)}</span><span className="mono tiny">{progress.speed ? `APP ${formatBytes(progress.speed)}/s` : 'DIRECT CHANNEL'}</span><span>{progress.remaining ? `${formatDuration(progress.remaining)} left` : ''}</span></div>
         </div>
         {role === 'sender' && <div className="transfer-actions"><button className="button button-ink" onClick={onPause} disabled={status === 'complete' || status === 'disconnected'}>{paused ? 'Resume' : 'Pause'} <span>{paused ? '▶' : 'Ⅱ'}</span></button><button className="button button-quiet" onClick={onCancel}>Cancel transfer</button></div>}
         {role === 'receiver' && receivedFiles.length > 0 && <div className="received-list"><div className="section-label">incoming files</div>{receivedFiles.map((file) => <div className="received-row" key={file.name}><span className={`received-check ${file.done ? 'done' : ''}`}>{file.done ? '✓' : '·'}</span><span>{file.name}</span><span className="mono tiny">{file.done ? 'saved' : formatBytes(file.size)}</span></div>)}</div>}
@@ -242,7 +242,7 @@ function TransferView({ role, room, status, error, paused, progress, diagnostics
       <aside className="transfer-rail">
         <div className="room-card"><span className="section-label">share this room</span><div className="room-code">{room || '······'}</div><p className="mono tiny">OPEN THE LINK OR TYPE THE CODE</p><div className="room-actions"><button className="button button-ink" onClick={() => copyValue(link, 'link')}>{copied === 'link' ? 'Link copied' : copied === 'error' ? 'Copy failed' : 'Copy link'} <span>↗</span></button><button className="button button-quiet" onClick={() => copyValue(room, 'code')}>{copied === 'code' ? 'Code copied' : copied === 'error' ? 'Copy failed' : 'Copy code'}</button></div></div>
         <div className="qr-card"><canvas ref={qrCanvas} /><div><span className="section-label">scan to join</span><p>Point the receiving device at this square.</p></div></div>
-        <div className="connection-note"><span className="status-pip" /><div><strong>{diagnostics.path === 'relay' ? 'Relayed connection' : diagnostics.path === 'direct' ? 'Direct connection' : 'Checking connection'}</strong><p>{diagnostics.path === 'relay' ? 'Traffic is passing through a TURN relay.' : diagnostics.path === 'direct' ? 'File bytes are moving directly between the browsers.' : 'Waiting for the selected WebRTC route.'}</p><p className="mono tiny">{diagnostics.candidateType || 'ICE'}{diagnostics.rtt ? ` · ${Math.round(diagnostics.rtt * 1000)} ms RTT` : ''}{diagnostics.bitrate ? ` · ${formatBytes(diagnostics.bitrate)}/s` : ''}</p></div></div>
+        <div className="connection-note"><span className="status-pip" /><div><strong>{diagnostics.path === 'relay' ? 'Relayed connection' : diagnostics.path === 'direct' ? 'Direct connection' : 'Checking connection'}</strong><p>{diagnostics.path === 'relay' ? 'Traffic is passing through a TURN relay.' : diagnostics.path === 'direct' ? 'File bytes are moving directly between the browsers.' : 'Waiting for the selected WebRTC route.'}</p><p className="mono tiny">{diagnostics.direction ? `${diagnostics.direction} wire` : 'ICE'}{diagnostics.candidateType ? ` · ${diagnostics.candidateType}` : ''}{diagnostics.rtt ? ` · ${Math.round(diagnostics.rtt * 1000)} ms RTT` : ''}{diagnostics.bitrate ? ` · ${formatBytes(diagnostics.bitrate)}/s` : ''}{diagnostics.waterMark ? ` · ${formatBytes(diagnostics.waterMark)} window` : ''}</p></div></div>
       </aside>
     </section>
     <Footer />
