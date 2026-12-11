@@ -1,6 +1,7 @@
 import { Peer } from 'peerjs';
 
-const CHUNK_SIZE = 16 * 1024;
+const CHUNK_SIZE = 64 * 1024;
+const PREFETCH_DEPTH = 4;
 const HIGH_WATER_MARK = 4 * 1024 * 1024;
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PEER_TIMEOUT = 12_000;
@@ -197,14 +198,26 @@ export class TransferClient {
         if (this.cancelled) return;
         this.currentFile = { name: file.name, size: file.size, sent: 0 };
         this.sendControl('file-start', { name: file.name, size: file.size, fileType: file.type || 'application/octet-stream' });
-        while (this.currentFile.sent < file.size) {
+        let nextOffset = 0;
+        const pendingChunks = [];
+        const fillPrefetchQueue = () => {
+          while (nextOffset < file.size && pendingChunks.length < PREFETCH_DEPTH) {
+            const start = nextOffset;
+            const end = Math.min(start + CHUNK_SIZE, file.size);
+            pendingChunks.push({ end, promise: file.slice(start, end).arrayBuffer() });
+            nextOffset = end;
+          }
+        };
+        fillPrefetchQueue();
+        while (pendingChunks.length) {
           await this.waitIfPaused();
           if (this.cancelled) return;
-          const next = Math.min(this.currentFile.sent + CHUNK_SIZE, file.size);
-          const chunk = await file.slice(this.currentFile.sent, next).arrayBuffer();
+          const nextChunk = pendingChunks.shift();
+          const chunk = await nextChunk.promise;
           await this.waitForBuffer();
           this.channel.send(chunk);
-          this.currentFile.sent = next;
+          this.currentFile.sent = nextChunk.end;
+          fillPrefetchQueue();
           this.emitProgress(completedBytes + this.currentFile.sent, totalBytes, file.name);
         }
         completedBytes += file.size;
