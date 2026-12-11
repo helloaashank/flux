@@ -102,6 +102,7 @@ h1 em { color: var(--orange); font-style: normal; }
 .received-row span:nth-child(2) { flex: 1; }
 .received-check { color: var(--muted); width: 23px; }
 .received-check.done { color: var(--green); }
+.download-link { color: var(--orange-deep); text-decoration: underline; text-underline-offset: 3px; }
 .transfer-rail { display: flex; flex-direction: column; gap: 18px; }
 .room-card { background: var(--ink); color: var(--white); padding: 24px; }
 .room-card .section-label { color: var(--orange); }

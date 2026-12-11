@@ -5,6 +5,7 @@ const PREFETCH_DEPTH = 4;
 const WRITE_BATCH_SIZE = 1024 * 1024;
 const MIN_HIGH_WATER_MARK = 2 * 1024 * 1024;
 const MAX_HIGH_WATER_MARK = 8 * 1024 * 1024;
+const DOWNLOAD_RETENTION = 10 * 60 * 1000;
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PEER_TIMEOUT = 12_000;
 
@@ -41,6 +42,7 @@ export class TransferClient {
     this.lowWaterMark = 2 * 1024 * 1024;
     this.statsTimer = null;
     this.previousStats = null;
+    this.downloads = [];
   }
 
   emit(type, payload = {}) {
@@ -287,6 +289,7 @@ export class TransferClient {
     this.cancelled = true;
     this.stopStatsMonitoring();
     if (this.role === 'receiver') void this.discardFileSink();
+    void this.clearDownloads();
     this.sendControl('transfer-cancel');
     this.channel?.close();
     this.peer?.destroy();
@@ -379,14 +382,32 @@ export class TransferClient {
     if (sink.writable) await sink.writable.close();
     const blob = sink.handle ? await sink.handle.getFile() : new Blob(sink.chunks, { type: file.type });
     const url = URL.createObjectURL(blob);
+    const download = { url, root: sink.root, tempName: sink.tempName };
+    download.timer = window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+      if (download.root) download.root.removeEntry(download.tempName).catch(() => {});
+      this.downloads = this.downloads.filter((item) => item !== download);
+    }, DOWNLOAD_RETENTION);
+    this.downloads.push(download);
+    this.emit('file-ready', { file, url });
     const anchor = document.createElement('a');
     anchor.href = url;
     anchor.download = file.name;
+    anchor.hidden = true;
+    document.body.appendChild(anchor);
     anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-    if (sink.root) await sink.root.removeEntry(sink.tempName);
+    anchor.remove();
     this.fileSink = null;
     this.emit('file-complete', { file });
+  }
+
+  async clearDownloads() {
+    const downloads = this.downloads.splice(0);
+    await Promise.all(downloads.map(async (download) => {
+      window.clearTimeout(download.timer);
+      URL.revokeObjectURL(download.url);
+      if (download.root) await download.root.removeEntry(download.tempName).catch(() => {});
+    }));
   }
 
   async discardFileSink() {

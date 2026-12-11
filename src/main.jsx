@@ -64,6 +64,9 @@ function App() {
     if (event.type === 'file-complete' && event.eventRole === 'receiver') {
       setReceivedFiles((files) => files.map((file) => file.name === event.file.name ? { ...file, received: file.size, done: true, active: false } : file));
     }
+    if (event.type === 'file-ready' && event.eventRole === 'receiver') {
+      setReceivedFiles((files) => files.map((file) => file.name === event.file.name ? { ...file, downloadUrl: event.url } : file));
+    }
     if (event.type === 'complete') setStatus('complete');
     if (event.type === 'cancelled') setStatus('disconnected');
   };
@@ -335,7 +338,7 @@ function TransferView({ role, room, status, error, paused, progress, diagnostics
           <div className="progress-stats"><span>{formatBytes(progress.bytes)} of {formatBytes(total)}</span><span className="mono tiny">{progress.speed ? `APP ${formatBytes(progress.speed)}/s` : 'DIRECT CHANNEL'}</span><span>{progress.remaining ? `${formatDuration(progress.remaining)} left` : ''}</span></div>
         </div>
         {role === 'sender' && <div className="transfer-actions"><button className="button button-ink" onClick={onPause} disabled={status === 'complete' || status === 'disconnected'}>{paused ? 'Resume' : 'Pause'} <span>{paused ? '▶' : 'Ⅱ'}</span></button><button className="button button-quiet" onClick={onCancel}>Cancel transfer</button></div>}
-        {role === 'receiver' && receivedFiles.length > 0 && <div className="received-list"><div className="section-label">incoming files</div>{receivedFiles.map((file) => <div className="received-row" key={file.name}><span className={`received-check ${file.done ? 'done' : ''}`}>{file.done ? '✓' : '·'}</span><span>{file.name}</span><span className="mono tiny">{file.done ? 'saved' : formatBytes(file.size)}</span></div>)}</div>}
+        {role === 'receiver' && receivedFiles.length > 0 && <div className="received-list"><div className="section-label">incoming files</div>{receivedFiles.map((file) => <div className="received-row" key={file.name}><span className={`received-check ${file.done ? 'done' : ''}`}>{file.done ? '✓' : '·'}</span><span>{file.name}</span><span className="mono tiny">{file.done && file.downloadUrl ? <a className="download-link" href={file.downloadUrl} download={file.name}>download again</a> : file.done ? 'ready' : formatBytes(file.size)}</span></div>)}</div>}
       </div>
       <aside className="transfer-rail">
         <div className="room-card"><span className="section-label">share this room</span><div className="room-code">{room || '······'}</div><p className="mono tiny">OPEN THE LINK OR TYPE THE CODE</p><div className="room-actions"><button className="button button-ink" onClick={() => copyValue(link, 'link')}>{copied === 'link' ? 'Link copied' : copied === 'error' ? 'Copy failed' : 'Copy link'} <span>↗</span></button><button className="button button-quiet" onClick={() => copyValue(room, 'code')}>{copied === 'code' ? 'Code copied' : copied === 'error' ? 'Copy failed' : 'Copy code'}</button></div></div>
