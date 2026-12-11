@@ -1,7 +1,7 @@
 import { Peer } from 'peerjs';
 
 const CHUNK_SIZE = 16 * 1024;
-const HIGH_WATER_MARK = 1024 * 1024;
+const HIGH_WATER_MARK = 4 * 1024 * 1024;
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PEER_TIMEOUT = 12_000;
 
@@ -101,13 +101,13 @@ export class TransferClient {
   }
 
   async joinRoom(room) {
-    this.room = room.trim().toUpperCase();
+    this.room = room.replace(/[\s-]/g, '').toUpperCase();
     this.cancelled = false;
     const peer = await this.createPeer();
     this.emit('room', { room: this.room });
     const connection = peer.connect(this.room.toLowerCase(), {
       reliable: true,
-      serialization: 'binary',
+      serialization: 'raw',
       label: 'flux-files',
     });
     this.configureChannel(connection);
@@ -129,7 +129,7 @@ export class TransferClient {
   }
 
   sendControl(fluxType, payload = {}) {
-    this.channel?.send({ fluxType, ...payload });
+    this.channel?.send(JSON.stringify({ fluxType, ...payload }));
   }
 
   async sendFiles() {
@@ -197,6 +197,13 @@ export class TransferClient {
   }
 
   async receiveMessage(data) {
+    if (typeof data === 'string') {
+      try {
+        data = JSON.parse(data);
+      } catch {
+        return;
+      }
+    }
     if (data && typeof data === 'object' && !ArrayBuffer.isView(data) && !(data instanceof ArrayBuffer) && !(data instanceof Blob) && data.fluxType) {
       if (data.fluxType === 'transfer-start') {
         this.totalBytes = data.files.reduce((sum, file) => sum + file.size, 0);

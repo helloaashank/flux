@@ -13,8 +13,12 @@ const statusCopy = {
   complete: ['Transfer complete', 'The files stayed between the two browsers.'],
 };
 
+function normalizeRoomCode(value = '') {
+  return value.replace(/[\s-]/g, '').toUpperCase().slice(0, 6);
+}
+
 function App() {
-  const roomFromUrl = useMemo(() => new URLSearchParams(window.location.search).get('room')?.toUpperCase() || '', []);
+  const roomFromUrl = useMemo(() => normalizeRoomCode(new URLSearchParams(window.location.search).get('room') || ''), []);
   const [view, setView] = useState(roomFromUrl ? 'join' : 'home');
   const [joinCode, setJoinCode] = useState(roomFromUrl);
   const [selectedFiles, setSelectedFiles] = useState([]);
@@ -82,8 +86,8 @@ function App() {
 
   const joinTransfer = async (event) => {
     event?.preventDefault();
-    const code = joinCode.trim().toUpperCase();
-    if (code.length < 4) return setError('Enter the six-character transfer code.');
+    const code = normalizeRoomCode(joinCode);
+    if (code.length !== 6) return setError('Enter the six-character transfer code.');
     setRole('receiver');
     setView('transfer');
     setStatus('connecting');
@@ -164,7 +168,7 @@ function App() {
             <h2>Join a transfer</h2>
             <p>Paste the short code from the sending device, or open its share link.</p>
             <form className="join-form" onSubmit={joinTransfer}>
-              <input aria-label="Transfer code" value={joinCode} onChange={(event) => setJoinCode(event.target.value.toUpperCase())} placeholder="ABC 234" maxLength={6} />
+              <input aria-label="Transfer code" value={joinCode} onChange={(event) => setJoinCode(normalizeRoomCode(event.target.value))} placeholder="ABC234" maxLength={6} />
               <button className="button button-ink" type="submit">Join <span>↗</span></button>
             </form>
             {error && view === 'home' && <p className="form-error">{error}</p>}
@@ -195,16 +199,22 @@ function FileList({ files }) {
 
 function TransferView({ role, room, status, error, paused, progress, selectedFiles, receivedFiles, onPause, onCancel, onReset }) {
   const qrCanvas = useRef(null);
+  const [copied, setCopied] = useState('');
   const link = `${window.location.origin}/?room=${room}`;
   useEffect(() => {
     if (room && qrCanvas.current) QRCode.toCanvas(qrCanvas.current, link, { width: 156, margin: 1, color: { dark: '#151515', light: '#f6f0e6' } });
   }, [room, link]);
 
-  const copyLink = async () => {
-    await navigator.clipboard?.writeText(link);
-  };
-  const copyCode = async () => {
-    await navigator.clipboard?.writeText(room);
+  const copyValue = async (value, label) => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(value);
+      setCopied(label);
+      window.setTimeout(() => setCopied((current) => current === label ? '' : current), 1800);
+    } catch {
+      setCopied('error');
+      window.setTimeout(() => setCopied((current) => current === 'error' ? '' : current), 1800);
+    }
   };
   const total = progress.total || (role === 'sender' ? selectedFiles.reduce((sum, file) => sum + file.size, 0) : 0);
   const percent = total ? Math.min(100, (progress.bytes / total) * 100) : 0;
@@ -227,7 +237,7 @@ function TransferView({ role, room, status, error, paused, progress, selectedFil
         {role === 'receiver' && receivedFiles.length > 0 && <div className="received-list"><div className="section-label">incoming files</div>{receivedFiles.map((file) => <div className="received-row" key={file.name}><span className={`received-check ${file.done ? 'done' : ''}`}>{file.done ? '✓' : '·'}</span><span>{file.name}</span><span className="mono tiny">{file.done ? 'saved' : formatBytes(file.size)}</span></div>)}</div>}
       </div>
       <aside className="transfer-rail">
-        <div className="room-card"><span className="section-label">share this room</span><div className="room-code">{room || '······'}</div><p className="mono tiny">OPEN THE LINK OR TYPE THE CODE</p><div className="room-actions"><button className="button button-ink" onClick={copyLink}>Copy link <span>↗</span></button><button className="button button-quiet" onClick={copyCode}>Copy code</button></div></div>
+        <div className="room-card"><span className="section-label">share this room</span><div className="room-code">{room || '······'}</div><p className="mono tiny">OPEN THE LINK OR TYPE THE CODE</p><div className="room-actions"><button className="button button-ink" onClick={() => copyValue(link, 'link')}>{copied === 'link' ? 'Link copied' : copied === 'error' ? 'Copy failed' : 'Copy link'} <span>↗</span></button><button className="button button-quiet" onClick={() => copyValue(room, 'code')}>{copied === 'code' ? 'Code copied' : copied === 'error' ? 'Copy failed' : 'Copy code'}</button></div></div>
         <div className="qr-card"><canvas ref={qrCanvas} /><div><span className="section-label">scan to join</span><p>Point the receiving device at this square.</p></div></div>
         <div className="connection-note"><span className="status-pip" /><div><strong>Private handoff</strong><p>Your files are not uploaded or stored. The server only introduces the two browsers.</p></div></div>
       </aside>
