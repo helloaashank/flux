@@ -2,6 +2,7 @@ import { Peer } from 'peerjs';
 
 const CHUNK_SIZE = 64 * 1024;
 const PREFETCH_DEPTH = 4;
+const WRITE_BATCH_SIZE = 1024 * 1024;
 const HIGH_WATER_MARK = 4 * 1024 * 1024;
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PEER_TIMEOUT = 12_000;
@@ -330,7 +331,20 @@ export class TransferClient {
         handle,
         tempName,
         writable,
-        write(chunk) { return this.writable.write(chunk); },
+        pendingChunks: [],
+        pendingBytes: 0,
+        async write(chunk) {
+          this.pendingChunks.push(chunk);
+          this.pendingBytes += chunk.byteLength;
+          if (this.pendingBytes >= WRITE_BATCH_SIZE) await this.flush();
+        },
+        async flush() {
+          if (!this.pendingBytes) return;
+          const chunks = this.pendingChunks;
+          this.pendingChunks = [];
+          this.pendingBytes = 0;
+          await this.writable.write(new Blob(chunks));
+        },
       };
     } catch {
       return fallback;
@@ -341,6 +355,7 @@ export class TransferClient {
     const file = this.currentFile;
     const sink = this.fileSink;
     if (!file || !sink) return;
+    if (sink.flush) await sink.flush();
     if (sink.writable) await sink.writable.close();
     const blob = sink.handle ? await sink.handle.getFile() : new Blob(sink.chunks, { type: file.type });
     const url = URL.createObjectURL(blob);
