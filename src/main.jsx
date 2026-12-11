@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import QRCode from 'qrcode';
+import { BrowserQRCodeReader } from '@zxing/browser';
 import { TransferClient, formatBytes, formatDuration } from './lib/transfer';
 import './styles.css';
 
@@ -17,6 +18,10 @@ function normalizeRoomCode(value = '') {
   return value.replace(/[\s-]/g, '').toUpperCase().slice(0, 6);
 }
 
+function isRoomCode(value = '') {
+  return /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/.test(normalizeRoomCode(value));
+}
+
 function App() {
   const roomFromUrl = useMemo(() => normalizeRoomCode(new URLSearchParams(window.location.search).get('room') || ''), []);
   const [view, setView] = useState(roomFromUrl ? 'join' : 'home');
@@ -30,6 +35,8 @@ function App() {
   const [progress, setProgress] = useState({ bytes: 0, total: 0, speed: 0, remaining: 0, fileName: '' });
   const [diagnostics, setDiagnostics] = useState({ path: 'checking', candidateType: '', protocol: '', rtt: 0, bitrate: 0, direction: '', waterMark: 0 });
   const [receivedFiles, setReceivedFiles] = useState([]);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scanResult, setScanResult] = useState(null);
   const clientRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -86,9 +93,7 @@ function App() {
     }
   };
 
-  const joinTransfer = async (event) => {
-    event?.preventDefault();
-    const code = normalizeRoomCode(joinCode);
+  const joinTransferCode = async (code) => {
     if (code.length !== 6) return setError('Enter the six-character transfer code.');
     setRole('receiver');
     setView('transfer');
@@ -106,6 +111,43 @@ function App() {
       setError(connectionError.message);
       setStatus('disconnected');
     }
+  };
+
+  const joinTransfer = async (event) => {
+    event?.preventDefault();
+    await joinTransferCode(normalizeRoomCode(joinCode));
+  };
+
+  const handleScan = (rawValue) => {
+    const value = rawValue.trim();
+    setScannerOpen(false);
+    if (!value) return;
+
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(value);
+    } catch {
+      parsedUrl = null;
+    }
+
+    if (parsedUrl && parsedUrl.origin === window.location.origin && parsedUrl.pathname === window.location.pathname) {
+      const code = normalizeRoomCode(parsedUrl.searchParams.get('room') || '');
+      if (isRoomCode(code)) {
+        setJoinCode(code);
+        void joinTransferCode(code);
+        return;
+      }
+    }
+
+    if (isRoomCode(value)) {
+      const code = normalizeRoomCode(value);
+      setJoinCode(code);
+      void joinTransferCode(code);
+      return;
+    }
+
+    const isWebUrl = parsedUrl && ['http:', 'https:'].includes(parsedUrl.protocol);
+    setScanResult(isWebUrl ? { kind: 'external-url', value } : { kind: 'data', value });
   };
 
   const reset = () => {
@@ -174,6 +216,7 @@ function App() {
               <input aria-label="Transfer code" value={joinCode} onChange={(event) => setJoinCode(normalizeRoomCode(event.target.value))} placeholder="ABC234" maxLength={6} />
               <button className="button button-ink" type="submit">Join <span>↗</span></button>
             </form>
+            <button className="scan-trigger" type="button" onClick={() => setScannerOpen(true)}>Scan a QR code with camera <span>⌁</span></button>
             {error && view === 'home' && <p className="form-error">{error}</p>}
           </div>
           <div className="side-note">
@@ -184,8 +227,60 @@ function App() {
         </div>
       </section>
       <Footer />
+      {scannerOpen && <QRScanner onClose={() => setScannerOpen(false)} onResult={handleScan} />}
+      {scanResult && <ScanResult result={scanResult} onClose={() => setScanResult(null)} />}
     </main>
   );
+}
+
+function QRScanner({ onClose, onResult }) {
+  const videoRef = useRef(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let controls;
+    let active = true;
+    const reader = new BrowserQRCodeReader();
+    reader.decodeFromVideoDevice(undefined, videoRef.current, (result, decodeError) => {
+      if (!active || !result) {
+        if (decodeError && decodeError.name !== 'NotFoundException') setError('The camera could not read that QR code. Try holding it steady.');
+        return;
+      }
+      active = false;
+      controls?.stop();
+      onResult(result.getText());
+    }).then((nextControls) => {
+      controls = nextControls;
+    }).catch(() => {
+      if (active) setError('Camera access was blocked or is not available in this browser.');
+    });
+
+    return () => {
+      active = false;
+      controls?.stop();
+    };
+  }, [onResult]);
+
+  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="scanner-modal" role="dialog" aria-modal="true" aria-labelledby="scanner-title">
+      <div className="modal-head"><div><span className="section-label">Flux scanner</span><h2 id="scanner-title">Scan any QR code.</h2></div><button className="text-button" type="button" onClick={onClose}>Close ×</button></div>
+      <div className="scanner-frame"><video ref={videoRef} autoPlay muted playsInline /><span className="scanner-corners" /></div>
+      <p className="scanner-help">Flux room links open directly. Other links ask before leaving Flux; plain QR data stays here.</p>
+      {error && <p className="form-error">{error}</p>}
+    </section>
+  </div>;
+}
+
+function ScanResult({ result, onClose }) {
+  const leaveSite = () => { window.location.assign(result.value); };
+  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="scanner-modal result-modal" role="dialog" aria-modal="true" aria-labelledby="scan-result-title">
+      <div className="modal-head"><div><span className="section-label">QR result</span><h2 id="scan-result-title">{result.kind === 'external-url' ? 'Leave Flux?' : 'QR data found'}</h2></div><button className="text-button" type="button" onClick={onClose}>Close ×</button></div>
+      <p>{result.kind === 'external-url' ? 'This QR code points outside the Flux website.' : 'This QR code contains text or data, not a Flux room link.'}</p>
+      <div className="scan-value">{result.value}</div>
+      <div className="result-actions">{result.kind === 'external-url' && <button className="button button-ink" type="button" onClick={leaveSite}>Leave Flux <span>↗</span></button>}<button className="button button-quiet" type="button" onClick={onClose}>{result.kind === 'external-url' ? 'Stay on Flux' : 'Done'}</button></div>
+    </section>
+  </div>;
 }
 
 function Header() {

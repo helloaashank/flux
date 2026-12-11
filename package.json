@@ -12,6 +12,7 @@
     "benchmark:chunks": "node scripts/benchmark-chunks.mjs"
   },
   "dependencies": {
+    "@zxing/browser": "^0.2.1",
     "express": "^4.21.2",
     "peerjs": "^1.5.5",
     "qrcode": "^1.5.4",
