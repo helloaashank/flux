@@ -156,12 +156,18 @@ export class TransferClient {
       if (!pair) return;
       const localCandidate = report.get(pair.localCandidateId);
       const remoteCandidate = report.get(pair.remoteCandidateId);
-      const candidateType = localCandidate?.candidateType || remoteCandidate?.candidateType || 'unknown';
-      const path = candidateType === 'relay' ? 'relay' : ['host', 'srflx', 'prflx'].includes(candidateType) ? 'direct' : 'checking';
+      const localType = localCandidate?.candidateType || '';
+      const remoteType = remoteCandidate?.candidateType || '';
+      const candidateType = [localType, remoteType].filter(Boolean).join('/') || 'unknown';
+      const path = localType === 'relay' || remoteType === 'relay'
+        ? 'relay'
+        : ['host', 'srflx', 'prflx'].includes(localType) && ['host', 'srflx', 'prflx'].includes(remoteType)
+          ? 'direct'
+          : 'checking';
       const now = performance.now();
       const previous = this.previousStats;
       const elapsed = previous ? Math.max((now - previous.time) / 1000, 0.001) : 0;
-      const bytes = Number(pair.bytesSent || 0);
+      const bytes = Number(this.role === 'receiver' ? pair.bytesReceived || 0 : pair.bytesSent || 0);
       const bitrate = previous && bytes >= previous.bytes ? (bytes - previous.bytes) / elapsed : 0;
       this.previousStats = { time: now, bytes };
       this.emit('diagnostics', {
