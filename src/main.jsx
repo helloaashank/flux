@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import QRCode from 'qrcode';
-import { BrowserQRCodeReader } from '@zxing/browser';
 import { TransferClient, formatBytes, formatDuration } from './lib/transfer';
 import './styles.css';
 
@@ -240,20 +239,24 @@ function QRScanner({ onClose, onResult }) {
   useEffect(() => {
     let controls;
     let active = true;
-    const reader = new BrowserQRCodeReader();
-    reader.decodeFromVideoDevice(undefined, videoRef.current, (result, decodeError) => {
-      if (!active || !result) {
-        if (decodeError && decodeError.name !== 'NotFoundException') setError('The camera could not read that QR code. Try holding it steady.');
-        return;
+    (async () => {
+      try {
+        const { BrowserQRCodeReader } = await import('@zxing/browser');
+        if (!active) return;
+        const reader = new BrowserQRCodeReader();
+        controls = await reader.decodeFromVideoDevice(undefined, videoRef.current, (result, decodeError) => {
+          if (!active || !result) {
+            if (decodeError && decodeError.name !== 'NotFoundException') setError('The camera could not read that QR code. Try holding it steady.');
+            return;
+          }
+          active = false;
+          controls?.stop();
+          onResult(result.getText());
+        });
+      } catch {
+        if (active) setError('Camera access was blocked or is not available in this browser.');
       }
-      active = false;
-      controls?.stop();
-      onResult(result.getText());
-    }).then((nextControls) => {
-      controls = nextControls;
-    }).catch(() => {
-      if (active) setError('Camera access was blocked or is not available in this browser.');
-    });
+    })();
 
     return () => {
       active = false;
