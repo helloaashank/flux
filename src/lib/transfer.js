@@ -25,13 +25,14 @@ export class TransferClient {
     this.peer = null;
     this.channel = null;
     this.room = null;
-    this.files = [];
-    this.cancelled = false;
-    this.paused = false;
-    this.resumeWaiters = [];
-    this.currentFile = null;
-    this.currentChunks = [];
-    this.startedAt = 0;
+        this.files = [];
+        this.cancelled = false;
+        this.paused = false;
+        this.resumeWaiters = [];
+        this.currentFile = null;
+        this.fileSink = null;
+        this.receiveQueue = Promise.resolve();
+        this.startedAt = 0;
     this.totalBytes = 0;
     this.receivedBytes = 0;
     this.statsTimer = null;
@@ -123,7 +124,13 @@ export class TransferClient {
       this.startStatsMonitoring(connection);
       if (this.role === 'sender') this.sendFiles();
     });
-    connection.on('data', (data) => this.receiveMessage(data));
+        connection.on('data', (data) => {
+            this.receiveQueue = this.receiveQueue
+                .then(() => this.receiveMessage(data))
+                .catch((error) => {
+                    if (!this.cancelled) this.emit('error', { message: error.message || 'The file could not be received.' });
+                });
+        });
     connection.on('close', () => {
       this.stopStatsMonitoring();
       if (!this.cancelled) this.emit('status', { status: 'disconnected' });
@@ -258,6 +265,7 @@ export class TransferClient {
   cancel() {
     this.cancelled = true;
     this.stopStatsMonitoring();
+    if (this.role === 'receiver') void this.discardFileSink();
     this.sendControl('transfer-cancel');
     this.channel?.close();
     this.peer?.destroy();
@@ -279,21 +287,14 @@ export class TransferClient {
         this.emit('transfer-start', { files: data.files });
       } else if (data.fluxType === 'file-start') {
         this.currentFile = { name: data.name, size: data.size, type: data.fileType || 'application/octet-stream', received: 0 };
-        this.currentChunks = [];
+        this.fileSink = await this.createFileSink(data.name);
         this.emit('file-start', { file: this.currentFile });
       } else if (data.fluxType === 'file-end') {
-        const blob = new Blob(this.currentChunks, { type: this.currentFile.type });
-        const url = URL.createObjectURL(blob);
-        const anchor = document.createElement('a');
-        anchor.href = url;
-        anchor.download = this.currentFile.name;
-        anchor.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
-        this.emit('file-complete', { file: this.currentFile });
-        this.currentChunks = [];
+        await this.finishFileSink();
       } else if (data.fluxType === 'transfer-complete') {
         this.emit('complete', { direction: 'receive' });
       } else if (data.fluxType === 'transfer-cancel') {
+        await this.discardFileSink();
         this.emit('cancelled');
       }
       return;
@@ -303,14 +304,65 @@ export class TransferClient {
       ? await data.arrayBuffer()
       : data instanceof ArrayBuffer
         ? data
-        : ArrayBuffer.isView(data)
-          ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
-          : null;
+      : ArrayBuffer.isView(data)
+        ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)
+        : null;
     if (!chunk || !this.currentFile) return;
-    this.currentChunks.push(chunk);
+    await this.fileSink.write(chunk);
     this.currentFile.received += chunk.byteLength;
     this.receivedBytes += chunk.byteLength;
     this.emitProgress(this.receivedBytes, this.totalBytes, this.currentFile.name);
+  }
+
+  async createFileSink(fileName) {
+    const fallback = { chunks: [], write(chunk) { this.chunks.push(chunk); } };
+    if (!navigator.storage?.getDirectory) return fallback;
+
+    try {
+      const root = await navigator.storage.getDirectory();
+      const suffix = typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const safeName = fileName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_') || 'download';
+      const tempName = `.flux-${suffix}-${safeName}`;
+      const handle = await root.getFileHandle(tempName, { create: true });
+      const writable = await handle.createWritable();
+      return {
+        root,
+        handle,
+        tempName,
+        writable,
+        write(chunk) { return this.writable.write(chunk); },
+      };
+    } catch {
+      return fallback;
+    }
+  }
+
+  async finishFileSink() {
+    const file = this.currentFile;
+    const sink = this.fileSink;
+    if (!file || !sink) return;
+    if (sink.writable) await sink.writable.close();
+    const blob = sink.handle ? await sink.handle.getFile() : new Blob(sink.chunks, { type: file.type });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = file.name;
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    if (sink.root) await sink.root.removeEntry(sink.tempName);
+    this.fileSink = null;
+    this.emit('file-complete', { file });
+  }
+
+  async discardFileSink() {
+    const sink = this.fileSink;
+    this.fileSink = null;
+    if (!sink) return;
+    try {
+      if (sink.writable?.abort) await sink.writable.abort();
+    } finally {
+      if (sink.root) await sink.root.removeEntry(sink.tempName).catch(() => {});
+    }
   }
 }
 
