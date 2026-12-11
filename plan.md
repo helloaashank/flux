@@ -9,7 +9,7 @@ The same repository contains an Android starter under `android/`. It is intentio
 ## Implementation approach
 
 - Use React and Vite for the responsive web client.
-- Use an Express server with the `ws` package for ephemeral WebRTC signaling. Rooms are held in memory and support one sender plus one receiver.
+- Use the PeerJS browser client with PeerJS Cloud for ephemeral WebRTC signaling. The sender claims a short six-character PeerJS ID and the receiver connects to it, so the Vercel frontend does not depend on a persistent custom WebSocket server.
 - Use `RTCPeerConnection` with public STUN configuration, with the file bytes sent over a negotiated data channel in 16 KiB chunks. The sender streams file metadata and chunks sequentially, while the receiver reconstructs each file and downloads it locally.
 - Keep the transfer state visible: connection status, room code, link copy, QR canvas, selected files, aggregate progress, speed, remaining time, pause, cancel, completion, and error state.
 - Use a warm Paper Relay visual system: cream paper background, ink typography, orange relay accent, thin borders, rounded transfer cards, and small technical labels. Layout is asymmetrical and action-led rather than a centered dashboard grid.
