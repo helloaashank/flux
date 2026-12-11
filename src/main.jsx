@@ -8,7 +8,7 @@ const statusCopy = {
   idle: ['Ready to relay', 'Choose files or join a transfer.'],
   connecting: ['Connecting', 'Finding the other browser.'],
   waiting: ['Waiting for receiver', 'Open the link on the receiving device.'],
-  connected: ['Direct connection made', 'The file bytes can now move between browsers.'],
+  connected: ['WebRTC connection made', 'Checking the route between browsers.'],
   disconnected: ['Connection closed', 'The other device is no longer connected.'],
   complete: ['Transfer complete', 'The files stayed between the two browsers.'],
 };
@@ -28,6 +28,7 @@ function App() {
   const [error, setError] = useState('');
   const [paused, setPaused] = useState(false);
   const [progress, setProgress] = useState({ bytes: 0, total: 0, speed: 0, remaining: 0, fileName: '' });
+  const [diagnostics, setDiagnostics] = useState({ path: 'checking', candidateType: '', protocol: '', rtt: 0, bitrate: 0 });
   const [receivedFiles, setReceivedFiles] = useState([]);
   const clientRef = useRef(null);
   const inputRef = useRef(null);
@@ -46,6 +47,7 @@ function App() {
     }
     if (event.type === 'paused') setPaused(event.paused);
     if (event.type === 'progress') setProgress(event);
+    if (event.type === 'diagnostics') setDiagnostics(event);
     if (event.type === 'transfer-start') {
       setProgress({ bytes: 0, total: event.files.reduce((sum, file) => sum + file.size, 0), speed: 0, remaining: 0, fileName: '' });
       setReceivedFiles(event.files.map((file) => ({ ...file, received: 0, done: false })));
@@ -115,6 +117,7 @@ function App() {
     setStatus('idle');
     setError('');
     setProgress({ bytes: 0, total: 0, speed: 0, remaining: 0, fileName: '' });
+    setDiagnostics({ path: 'checking', candidateType: '', protocol: '', rtt: 0, bitrate: 0 });
     setReceivedFiles([]);
     setSelectedFiles([]);
     setJoinCode('');
@@ -128,7 +131,7 @@ function App() {
   };
 
   if (view === 'transfer') {
-    return <TransferView role={role} room={room} status={status} error={error} paused={paused} progress={progress} selectedFiles={selectedFiles} receivedFiles={receivedFiles} onPause={togglePause} onCancel={reset} onReset={reset} />;
+    return <TransferView role={role} room={room} status={status} error={error} paused={paused} progress={progress} diagnostics={diagnostics} selectedFiles={selectedFiles} receivedFiles={receivedFiles} onPause={togglePause} onCancel={reset} onReset={reset} />;
   }
 
   return (
@@ -197,7 +200,7 @@ function FileList({ files }) {
   return <div className="file-list">{files.map((file) => <div className="file-row" key={`${file.name}-${file.lastModified}`}><span className="file-type">{file.name.split('.').pop()?.slice(0, 4).toUpperCase() || 'FILE'}</span><span className="file-name">{file.name}</span><span className="file-size mono tiny">{formatBytes(file.size)}</span></div>)}</div>;
 }
 
-function TransferView({ role, room, status, error, paused, progress, selectedFiles, receivedFiles, onPause, onCancel, onReset }) {
+function TransferView({ role, room, status, error, paused, progress, diagnostics, selectedFiles, receivedFiles, onPause, onCancel, onReset }) {
   const qrCanvas = useRef(null);
   const [copied, setCopied] = useState('');
   const link = `${window.location.origin}/?room=${room}`;
@@ -239,7 +242,7 @@ function TransferView({ role, room, status, error, paused, progress, selectedFil
       <aside className="transfer-rail">
         <div className="room-card"><span className="section-label">share this room</span><div className="room-code">{room || '······'}</div><p className="mono tiny">OPEN THE LINK OR TYPE THE CODE</p><div className="room-actions"><button className="button button-ink" onClick={() => copyValue(link, 'link')}>{copied === 'link' ? 'Link copied' : copied === 'error' ? 'Copy failed' : 'Copy link'} <span>↗</span></button><button className="button button-quiet" onClick={() => copyValue(room, 'code')}>{copied === 'code' ? 'Code copied' : copied === 'error' ? 'Copy failed' : 'Copy code'}</button></div></div>
         <div className="qr-card"><canvas ref={qrCanvas} /><div><span className="section-label">scan to join</span><p>Point the receiving device at this square.</p></div></div>
-        <div className="connection-note"><span className="status-pip" /><div><strong>Private handoff</strong><p>Your files are not uploaded or stored. The server only introduces the two browsers.</p></div></div>
+        <div className="connection-note"><span className="status-pip" /><div><strong>{diagnostics.path === 'relay' ? 'Relayed connection' : diagnostics.path === 'direct' ? 'Direct connection' : 'Checking connection'}</strong><p>{diagnostics.path === 'relay' ? 'Traffic is passing through a TURN relay.' : diagnostics.path === 'direct' ? 'File bytes are moving directly between the browsers.' : 'Waiting for the selected WebRTC route.'}</p><p className="mono tiny">{diagnostics.candidateType || 'ICE'}{diagnostics.rtt ? ` · ${Math.round(diagnostics.rtt * 1000)} ms RTT` : ''}{diagnostics.bitrate ? ` · ${formatBytes(diagnostics.bitrate)}/s` : ''}</p></div></div>
       </aside>
     </section>
     <Footer />

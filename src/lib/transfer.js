@@ -33,6 +33,8 @@ export class TransferClient {
     this.startedAt = 0;
     this.totalBytes = 0;
     this.receivedBytes = 0;
+    this.statsTimer = null;
+    this.previousStats = null;
   }
 
   emit(type, payload = {}) {
@@ -117,15 +119,61 @@ export class TransferClient {
     this.channel = connection;
     connection.on('open', () => {
       this.emit('status', { status: 'connected' });
+      this.startStatsMonitoring(connection);
       if (this.role === 'sender') this.sendFiles();
     });
     connection.on('data', (data) => this.receiveMessage(data));
     connection.on('close', () => {
+      this.stopStatsMonitoring();
       if (!this.cancelled) this.emit('status', { status: 'disconnected' });
     });
     connection.on('error', (error) => {
       if (!this.cancelled) this.emit('error', { message: errorMessage(error, this.role) });
     });
+  }
+
+  startStatsMonitoring(connection) {
+    this.stopStatsMonitoring();
+    this.previousStats = null;
+    this.statsTimer = window.setInterval(() => this.updateStats(connection), 1000);
+    this.updateStats(connection);
+  }
+
+  stopStatsMonitoring() {
+    if (this.statsTimer) window.clearInterval(this.statsTimer);
+    this.statsTimer = null;
+    this.previousStats = null;
+  }
+
+  async updateStats(connection) {
+    const peerConnection = connection.peerConnection;
+    if (!peerConnection?.getStats || this.cancelled) return;
+    try {
+      const report = await peerConnection.getStats();
+      const stats = Array.from(report.values());
+      const pair = stats.find((item) => item.type === 'candidate-pair' && (item.selected || item.nominated) && item.state === 'succeeded')
+        || stats.find((item) => item.type === 'candidate-pair' && item.state === 'succeeded');
+      if (!pair) return;
+      const localCandidate = report.get(pair.localCandidateId);
+      const remoteCandidate = report.get(pair.remoteCandidateId);
+      const candidateType = localCandidate?.candidateType || remoteCandidate?.candidateType || 'unknown';
+      const path = candidateType === 'relay' ? 'relay' : ['host', 'srflx', 'prflx'].includes(candidateType) ? 'direct' : 'checking';
+      const now = performance.now();
+      const previous = this.previousStats;
+      const elapsed = previous ? Math.max((now - previous.time) / 1000, 0.001) : 0;
+      const bytes = Number(pair.bytesSent || 0);
+      const bitrate = previous && bytes >= previous.bytes ? (bytes - previous.bytes) / elapsed : 0;
+      this.previousStats = { time: now, bytes };
+      this.emit('diagnostics', {
+        path,
+        candidateType,
+        protocol: pair.protocol || localCandidate?.protocol || '',
+        rtt: Number(pair.currentRoundTripTime || 0),
+        bitrate,
+      });
+    } catch {
+      // Stats are diagnostic only; a browser may reject a poll while reconnecting.
+    }
   }
 
   sendControl(fluxType, payload = {}) {
@@ -190,6 +238,7 @@ export class TransferClient {
 
   cancel() {
     this.cancelled = true;
+    this.stopStatsMonitoring();
     this.sendControl('transfer-cancel');
     this.channel?.close();
     this.peer?.destroy();
